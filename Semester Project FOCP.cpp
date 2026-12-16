@@ -57,7 +57,12 @@ int findWalletByAddress(Wallet wallets[], int&, unsigned long long);
 void showWallet(Wallet wallets[], int&);
 void showMenu(); 
 bool validateTransaction(Wallet wallets[], const Transaction& t, int, string&);
-void handleCreateTransaction(Wallet wallets[], int, int&);
+void handleCreateTransaction(Wallet wallets[], int, int&, Mempool&);
+void initMempool(Mempool& m, int);
+bool addToMempool(Mempool& m, const Transaction& t);
+void showMempool(const Mempool& m);
+void freeMempool(Mempool& m);
+string statusToText(int status);
 const int PENDING = 0;
 const int CONFIRMED = 1;
 const int REJECTED = 2;
@@ -74,7 +79,9 @@ int main()
     string findName;
     unsigned long long findAddress;
     int nextTransactionId = 1;
-    
+    Mempool mempool;
+    const int maxMempool = 50;
+    initMempool(mempool, maxMempool);
     
     do {
         showMenu();
@@ -126,7 +133,10 @@ int main()
             showWallet(wallets, walletCount);
             break;
         case 5:
-            handleCreateTransaction(wallets, walletCount, nextTransactionId);
+            handleCreateTransaction(wallets, walletCount, nextTransactionId, mempool);
+            break;
+        case 6:
+            showMempool(mempool);
             break;
         case 0:
             cout << "Exiting Program.."<<endl;
@@ -138,7 +148,7 @@ int main()
        
     }while(choice != 0);
     
-    
+    freeMempool(mempool);
     return 0;
 }
 unsigned long long hashString(const string& s) {
@@ -152,6 +162,7 @@ void showMenu(){
     cout << "3. Find Wallet by Address"<<endl;
     cout << "4. Show Wallets"<<endl;
     cout << "5. Create Transaction"<<endl;
+    cout << "6. Show Mempool"<<endl;
     cout << "0. Exit"<<endl;
     cout << "Enter your choice: ";
     
@@ -294,7 +305,7 @@ bool validateTransaction(Wallet wallets[], const Transaction& t, int walletCount
     }
     return validate;               
 }
-void handleCreateTransaction(Wallet wallets[], int walletCount, int& id){
+void handleCreateTransaction(Wallet wallets[], int walletCount, int& id, Mempool& mempool){
     unsigned long long senderAddress;
     unsigned long long receiverAddress;
     double amount, fee;
@@ -331,9 +342,54 @@ void handleCreateTransaction(Wallet wallets[], int walletCount, int& id){
         cout << "Transaction rejected: " << out << endl;
         return;
     }
-    cout << "Transaction is valid." << endl;
+    if (!addToMempool(mempool, t)) {
+        t.status = REJECTED;
+        cout << "Mempool is full. Transaction rejected." << endl;
+        return;
+    }
+    cout << "Transaction queued." << endl;
      
         
 
     
+}
+void initMempool(Mempool& m, int maxSize){
+    m.count = 0;
+    m.pendingTransactions = new Transaction[maxSize];
+    m.maximumSize = maxSize;
+}
+bool addToMempool(Mempool& m, const Transaction& t){
+    if(m.count >= m.maximumSize){
+        return false;
+    }
+    m.pendingTransactions[m.count] = t;
+    m.count++;
+    return true;
+
+}
+void showMempool(const Mempool& m){
+    if(m.count == 0){
+        cout << "Mempool is empty"<<endl;
+    }
+    else{
+        cout << "Mempool contains " << m.count << " Transactions."<<endl;
+        for(int i = 0; i < m.count; i++){
+            cout << "ID: " << m.pendingTransactions[i].id << " | Sender Address: " << m.pendingTransactions[i].senderAddress << " | Receivers Address: " << m.pendingTransactions[i].receiverAddress;
+            cout << " | Amount : "<< m.pendingTransactions[i].amount << " | Fee: "<< m.pendingTransactions[i].fee << " | Status: " << statusToText(m.pendingTransactions[i].status);
+            cout <<endl;
+        }
+        
+    }
+}
+void freeMempool(Mempool& m){
+    delete[] m.pendingTransactions;
+    m.pendingTransactions = nullptr;
+    m.count = 0;
+    
+}
+string statusToText(int status){
+    if (status == PENDING)   return "Pending";
+    if (status == CONFIRMED) return "Confirmed";
+    if (status == REJECTED)  return "Rejected";
+    return "Unknown";
 }
