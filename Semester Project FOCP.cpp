@@ -1,5 +1,9 @@
 #include <iostream>
 #include<string>
+#include <cctype>
+#include <ctime>
+#include <cstdlib>
+
 using namespace std;
 
 struct Wallet {
@@ -45,56 +49,96 @@ struct Mempool {
 };
 unsigned long long hashString(const string& input);
 bool createWallet(Wallet wallets[], int&, int, string&, int);
-int findWalletByName();
-int findWalletByAddress();
-void showWallet();
-void showMenu();
-
-int main()
+bool readInt(int& );
+bool readULL(unsigned long long& );
+bool readDouble(double& value);
+int findWalletByName(Wallet wallets[], int&, string);
+int findWalletByAddress(Wallet wallets[], int&, unsigned long long);
+void showWallet(Wallet wallets[], int&);
+void showMenu(); 
+bool validateTransaction(Wallet wallets[], const Transaction& t, int, string&);
+void handleCreateTransaction(Wallet wallets[], int, int&);
+const int PENDING = 0;
+const int CONFIRMED = 1;
+const int REJECTED = 2;
+int main() 
 {
-    int choice;
-    const int maxWallet = 100;
+    srand(time(0));
+    int choice = -1;
+    const int maxWallet=100;
     Wallet wallets[maxWallet];
-    int walletCount;
-    int startBalance;
+    int walletCount=0;
+    int startBalance=0;
     string name;
-
-
-
-    while (true) {
+    int found;
+    string findName;
+    unsigned long long findAddress;
+    int nextTransactionId = 1;
+    
+    
+    do {
         showMenu();
-        if (!(cin >> choice)) {           // user typed letters
-            cin.clear();
-            cin.ignore(10000, '\n');
+        if (!readInt(choice)) {
             cout << "Please enter a number." << endl;
-            continue;                     // go back to the top of the loop
+            continue;
         }
 
-        switch (choice) {
+        switch (choice){
         case 1:
             cout << "Enter Name: ";
-            cin >> name;
+            getline(cin, name);
             cout << "Starting Balance: ";
-            cin >> startBalance;
-            createWallet(wallets, &walletCount, maxWallet, &name, startBalance);
+            while (!readInt(startBalance)) {
+            cout << "Enter a valid non-negative whole number: ";
+    }      
+          
+            createWallet(wallets, walletCount, maxWallet, name, startBalance);
             break;
         case 2:
-            //findWalletByName();
+            cout << "Enter name of the wallet to search: ";
+            getline(cin, findName);
+            found = findWalletByName(wallets, walletCount, findName);
+            if(found == -1){
+                cout << "Wallet not found"<<endl;
+            }
+            else {
+                cout << "Wallet found!"<<endl;
+                cout << "Name: "<<wallets[found].ownerName<<" | Address: "<<wallets[found].address<<" | Balance: "<<wallets[found].balance<<endl;
+            }
+            
             break;
         case 3:
-            //findWalletByAddress();
-            break;
-        case 4:
-            //showWallet();
-            break;
-        default:
-            cout << "Invalid Input!" << endl;
+            cout << "Enter Address of the wallet to search: ";
+            if (!readULL(findAddress)) {
+            cout << "Please enter valid address." << endl;
             break;
         }
-
-    }
-
-
+            found = findWalletByAddress(wallets, walletCount, findAddress);
+            if(found == -1){
+                cout << "Wallet not found"<<endl;
+            }
+            else {
+                cout << "Wallet found!"<<endl;
+                cout << "Name: "<<wallets[found].ownerName<<" | Address: "<<wallets[found].address<<" | Balance: "<<wallets[found].balance<<endl;
+            }
+            break;
+        case 4:
+            showWallet(wallets, walletCount);
+            break;
+        case 5:
+            handleCreateTransaction(wallets, walletCount, nextTransactionId);
+            break;
+        case 0:
+            cout << "Exiting Program.."<<endl;
+            break;
+        default:
+            cout << "Invalid Input!"<<endl;
+            break;                
+        }
+       
+    }while(choice != 0);
+    
+    
     return 0;
 }
 unsigned long long hashString(const string& s) {
@@ -102,33 +146,194 @@ unsigned long long hashString(const string& s) {
     for (char c : s) h = h * 31 + c;
     return h;
 }
-void showMenu() {
-    cout << "Enter your choice" << endl;
-    cout << "1. Create Wallet" << endl;
-    cout << "2. Find Wallet by Name" << endl;
-    cout << "3. Find Wallet by Name" << endl;
-    cout << "4. Show Wallets" << endl;
-
+void showMenu(){
+    cout << "1. Create Wallet"<<endl;
+    cout << "2. Find Wallet by Name"<<endl;
+    cout << "3. Find Wallet by Address"<<endl;
+    cout << "4. Show Wallets"<<endl;
+    cout << "5. Create Transaction"<<endl;
+    cout << "0. Exit"<<endl;
+    cout << "Enter your choice: ";
+    
 }
-bool createWallet(Wallet wallets[], int& walletCount, int maximumSize, string& name, int startBalance) {
-    if (walletCount >= maximumSize) {
-        cout << "Total Limit Reached." << endl;
+bool readInt(int& value) {
+    string line;
+    getline(cin, line);
+    if (line.empty() || line.size() > 9) return false;
+    for (int i = 0; i < line.size(); i++) {
+        if (!isdigit(line[i])) return false;
+    }
+    value = stoi(line);
+    return true;
+}
+bool readULL(unsigned long long& value) {
+    string line;
+    getline(cin, line);
+    if (line.empty() || line.size() > 19) return false;
+    for (int i = 0; i < line.size(); i++) {
+        if (!isdigit(line[i])) return false;
+    }
+    value = stoull(line);
+    return true;
+}
+bool readDouble(double& value) {
+    string line;
+    getline(cin, line);
+    if (line.empty() || line.size() > 12) return false;
+
+    int dotCount = 0;
+    int digitCount = 0;
+    for (int i = 0; i < line.size(); i++) {
+        if (line[i] == '.') {
+            dotCount++;
+        } else if (isdigit(line[i])) {
+            digitCount++;
+        } else {
+            return false;               // any other character
+        }
+    }
+    if (dotCount > 1 || digitCount == 0) return false;
+
+    value = stod(line);
+    return true;
+}
+bool createWallet(Wallet wallets[], int& walletCount, int maximumSize, string& name, int startBalance){
+    if (walletCount >= maximumSize){
+        cout << "Total Limit Reached."<<endl;
         return false;
     }
-    if (name.empty()) {
-        cout << "Name cannot be empty." << endl;
+    if(name.empty()){
+        cout << "Name cannot be empty."<<endl;
+        return false;
+    }
+    if(findWalletByName(wallets, walletCount, name) != -1){
+        cout << "Wallet Already Exists."<<endl;
         return false;
     }
     Wallet w;
-
+    
     w.ownerName = name;
     w.privateKey = rand() % 20;
     w.publicKey = w.privateKey * 3;
-    w.address = 2; //hash
+    w.address = 1000 + walletCount; //hash
     w.balance = startBalance;
     wallets[walletCount++] = w;
+    cout << "Wallet Created Successfully."<<endl;
     return true;
 }
-int findWalletByName();
-int findWalletByAddress();
-void showWallet();
+int findWalletByName(Wallet wallets[], int& count, string name){
+    if(count > 0){
+        for(int i = 0; i < count; i++){
+            if(wallets[i].ownerName == name){
+                return i;
+            }
+
+        }
+        return -1;
+        
+    }
+    return -1;
+}
+
+int findWalletByAddress(Wallet wallets[], int& count, unsigned long long address){
+    
+    if(count > 0){
+        for(int i = 0; i < count; i++){
+            if(wallets[i].address == address){
+                return i;
+            }
+
+        }
+        return -1;
+        
+    }
+    return -1;
+}
+void showWallet(Wallet wallets[], int& count){
+    if(count <= 0){
+        cout << "No wallets found!"<<endl;
+    }
+    if(count > 0){
+        cout << count <<" Wallets found"<<endl;
+        for(int i = 0; i < count; i++){
+            cout << "Wallet "<<i+1<< " | Name: "<<wallets[i].ownerName<<" | Address: "<<wallets[i].address<<" | Balance: "<<wallets[i].balance<<endl; 
+        }
+        
+    }
+}
+bool validateTransaction(Wallet wallets[], const Transaction& t, int walletCount, string &out){
+    bool validate = true;
+    int s = findWalletByAddress(wallets, walletCount, t.senderAddress);
+    int r = findWalletByAddress(wallets, walletCount, t.receiverAddress); 
+    if (t.amount <= 0.0){
+        out = "Amount must be greater than zero!";
+        validate = false;
+        }
+    else if (t.fee < 0.0){
+        out = "Fee is negative!";
+        validate = false;
+        }
+    else if (s == -1){
+        out = "Sender NOT found!";
+        validate = false;
+        }
+    else if (r == -1){
+        out = "Receiver NOT found!";
+        validate = false;
+        }    
+    else if (r == s){
+        out = "Sender and Receiver are same";
+        validate = false;
+        } 
+    else if(wallets[s].balance < (t.fee + t.amount)){
+        out = "Insufficient Balance!";
+        validate = false;
+    }
+    else{
+        validate = true;
+    }
+    return validate;               
+}
+void handleCreateTransaction(Wallet wallets[], int walletCount, int& id){
+    unsigned long long senderAddress;
+    unsigned long long receiverAddress;
+    double amount, fee;
+    string out ="";
+    cout << "Enter Senders's address: ";
+    while (!readULL(senderAddress)) {
+            cout << "Please enter valid address." << endl;
+            }
+    cout << "Enter Receiver's address: ";
+    while (!readULL(receiverAddress)) {
+            cout << "Please enter valid address." << endl;
+            }
+    cout << "Enter Amount: ";
+    while (!readDouble(amount)) {
+            cout << "Enter a valid non-negative number: ";
+    }
+    cout << "Enter Fee: ";
+    while (!readDouble(fee)) {
+            cout << "Enter a valid non-negative number: ";
+    }
+    Transaction t;
+    t.id = id++;
+     
+    t.senderAddress = senderAddress;
+    t.receiverAddress =  receiverAddress;
+    t.amount = amount;
+    t.fee = fee;
+    t.timestamp = time(0);
+    t.signature = 0;   // TODO: replace with signData(...) when the signature code is ready
+    t.status = PENDING; //(0 pending, 1 confirmed, 2 rejected):
+         
+    if(!(validateTransaction(wallets, t, walletCount, out))){
+        t.status = REJECTED;
+        cout << "Transaction rejected: " << out << endl;
+        return;
+    }
+    cout << "Transaction is valid." << endl;
+     
+        
+
+    
+}
