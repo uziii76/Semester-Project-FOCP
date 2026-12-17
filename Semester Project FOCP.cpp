@@ -3,6 +3,7 @@
 #include <cctype>
 #include <ctime>
 #include <cstdlib>
+#include <cstdio>
 
 using namespace std;
 
@@ -52,18 +53,19 @@ static const long long ID1 = 588839;
 static const long long ID2 = 594915;
 static const long long ID3 = 597972;
 static const long long SEED1 = (ID1 * ID2) ^ (ID3 * 1000003ULL);
-static const long long SEED2 = (ID1 + ID2 + ID3) * 0x9E3779B97F4A7C15ULL
+static const long long SEED2 = (ID1 + ID2 + ID3) * 0x9E3779B97F4A7C15ULL;
+const unsigned long long ZERO_HASH = 0ULL;
 
 static unsigned long long rotl(unsigned long long, int);
 unsigned long long hashString(const string&);
 bool createWallet(Wallet wallets[], int&, int, string&, int);
-bool readInt(int& );
-bool readULL(unsigned long long& );
+bool readInt(int&);
+bool readULL(unsigned long long&);
 bool readDouble(double& value);
 int findWalletByName(Wallet wallets[], int&, string);
 int findWalletByAddress(Wallet wallets[], int&, unsigned long long);
 void showWallet(Wallet wallets[], int&);
-void showMenu(); 
+void showMenu();
 bool validateTransaction(Wallet wallets[], const Transaction& t, int, string&);
 void handleCreateTransaction(Wallet wallets[], int, int&, Mempool&);
 void initMempool(Mempool& m, int);
@@ -71,17 +73,28 @@ bool addToMempool(Mempool& m, const Transaction& t);
 void showMempool(const Mempool& m);
 void freeMempool(Mempool& m);
 string statusToText(int status);
+unsigned long long hashTransaction(const Transaction& t);
+unsigned long long computeMerkleRoot(const Transaction* txs, int);
+unsigned long long computeBlockHash(const Block& b);
+bool meetsDifficulty(unsigned long long, int);
+void mineBlock(Block* b, long&, double&);
+void initChain(Blockchain& c, int, double = 10.0);
+Block* addBlock(Blockchain& c, const Transaction* txs, int);
+void freeChain(Blockchain& c);
+bool verifyChain(const Blockchain& c);
+void handleMineBlock(Blockchain& c, Mempool& m, Wallet wallets[], int);
+void showBlockchain(const Blockchain& c);
 const int PENDING = 0;
 const int CONFIRMED = 1;
 const int REJECTED = 2;
-int main() 
+int main()
 {
     srand(time(0));
     int choice = -1;
-    const int maxWallet=100;
+    const int maxWallet = 100;
     Wallet wallets[maxWallet];
-    int walletCount=0;
-    int startBalance=0;
+    int walletCount = 0;
+    int startBalance = 0;
     string name;
     int found;
     string findName;
@@ -90,7 +103,9 @@ int main()
     Mempool mempool;
     const int maxMempool = 50;
     initMempool(mempool, maxMempool);
-    
+    Blockchain chain;
+    initChain(chain, 3);
+
     do {
         showMenu();
         if (!readInt(choice)) {
@@ -98,43 +113,41 @@ int main()
             continue;
         }
 
-        switch (choice){
+        switch (choice) {
         case 1:
             cout << "Enter Name: ";
             getline(cin, name);
             cout << "Starting Balance: ";
             while (!readInt(startBalance)) {
-            cout << "Enter a valid non-negative whole number: ";
-    }      
-          
+                cout << "Enter a valid non-negative whole number: ";
+            }
             createWallet(wallets, walletCount, maxWallet, name, startBalance);
             break;
         case 2:
             cout << "Enter name of the wallet to search: ";
             getline(cin, findName);
             found = findWalletByName(wallets, walletCount, findName);
-            if(found == -1){
-                cout << "Wallet not found"<<endl;
+            if (found == -1) {
+                cout << "Wallet not found" << endl;
             }
             else {
-                cout << "Wallet found!"<<endl;
-                cout << "Name: "<<wallets[found].ownerName<<" | Address: "<<wallets[found].address<<" | Balance: "<<wallets[found].balance<<endl;
+                cout << "Wallet found!" << endl;
+                cout << "Name: " << wallets[found].ownerName << " | Address: " << wallets[found].address << " | Balance: " << wallets[found].balance << endl;
             }
-            
             break;
         case 3:
             cout << "Enter Address of the wallet to search: ";
             if (!readULL(findAddress)) {
-            cout << "Please enter valid address." << endl;
-            break;
-        }
+                cout << "Please enter valid address." << endl;
+                break;
+            }
             found = findWalletByAddress(wallets, walletCount, findAddress);
-            if(found == -1){
-                cout << "Wallet not found"<<endl;
+            if (found == -1) {
+                cout << "Wallet not found" << endl;
             }
             else {
-                cout << "Wallet found!"<<endl;
-                cout << "Name: "<<wallets[found].ownerName<<" | Address: "<<wallets[found].address<<" | Balance: "<<wallets[found].balance<<endl;
+                cout << "Wallet found!" << endl;
+                cout << "Name: " << wallets[found].ownerName << " | Address: " << wallets[found].address << " | Balance: " << wallets[found].balance << endl;
             }
             break;
         case 4:
@@ -146,16 +159,26 @@ int main()
         case 6:
             showMempool(mempool);
             break;
+        case 7:
+            handleMineBlock(chain, mempool, wallets, walletCount);
+            break;
+        case 8:
+            showBlockchain(chain);
+            break;
+        case 9:
+            verifyChain(chain);
+            break;
         case 0:
-            cout << "Exiting Program.."<<endl;
+            cout << "Exiting Program.." << endl;
             break;
         default:
-            cout << "Invalid Input!"<<endl;
-            break;                
+            cout << "Invalid Input!" << endl;
+            break;
         }
-       
-    }while(choice != 0);
-    
+
+    } while (choice != 0);
+
+    freeChain(chain);
     freeMempool(mempool);
     return 0;
 }
@@ -185,16 +208,19 @@ unsigned long long hashString(const string& input) {
 
     return r;
 }
-void showMenu(){
-    cout << "1. Create Wallet"<<endl;
-    cout << "2. Find Wallet by Name"<<endl;
-    cout << "3. Find Wallet by Address"<<endl;
-    cout << "4. Show Wallets"<<endl;
-    cout << "5. Create Transaction"<<endl;
-    cout << "6. Show Mempool"<<endl;
-    cout << "0. Exit"<<endl;
+void showMenu() {
+    cout << "\n--- BLOCKCHAIN MENU ---" << endl;
+    cout << "1. Create Wallet" << endl;
+    cout << "2. Find Wallet by Name" << endl;
+    cout << "3. Find Wallet by Address" << endl;
+    cout << "4. Show Wallets" << endl;
+    cout << "5. Create Transaction" << endl;
+    cout << "6. Show Mempool" << endl;
+    cout << "7. Mine Block" << endl;
+    cout << "8. Show Blockchain" << endl;
+    cout << "9. Verify Blockchain" << endl;
+    cout << "0. Exit" << endl;
     cout << "Enter your choice: ";
-    
 }
 bool readInt(int& value) {
     string line;
@@ -226,9 +252,11 @@ bool readDouble(double& value) {
     for (int i = 0; i < line.size(); i++) {
         if (line[i] == '.') {
             dotCount++;
-        } else if (isdigit(line[i])) {
+        }
+        else if (isdigit(line[i])) {
             digitCount++;
-        } else {
+        }
+        else {
             return false;               // any other character
         }
     }
@@ -237,136 +265,136 @@ bool readDouble(double& value) {
     value = stod(line);
     return true;
 }
-bool createWallet(Wallet wallets[], int& walletCount, int maximumSize, string& name, int startBalance){
-    if (walletCount >= maximumSize){
-        cout << "Total Limit Reached."<<endl;
+bool createWallet(Wallet wallets[], int& walletCount, int maximumSize, string& name, int startBalance) {
+    if (walletCount >= maximumSize) {
+        cout << "Total Limit Reached." << endl;
         return false;
     }
-    if(name.empty()){
-        cout << "Name cannot be empty."<<endl;
+    if (name.empty()) {
+        cout << "Name cannot be empty." << endl;
         return false;
     }
-    if(findWalletByName(wallets, walletCount, name) != -1){
-        cout << "Wallet Already Exists."<<endl;
+    if (findWalletByName(wallets, walletCount, name) != -1) {
+        cout << "Wallet Already Exists." << endl;
         return false;
     }
     Wallet w;
-    
+
     w.ownerName = name;
     w.privateKey = rand() % 20;
     w.publicKey = w.privateKey * 3;
     w.address = 1000 + walletCount; //hash
     w.balance = startBalance;
     wallets[walletCount++] = w;
-    cout << "Wallet Created Successfully."<<endl;
+    cout << "Wallet Created Successfully." << endl;
     return true;
 }
-int findWalletByName(Wallet wallets[], int& count, string name){
-    if(count > 0){
-        for(int i = 0; i < count; i++){
-            if(wallets[i].ownerName == name){
+int findWalletByName(Wallet wallets[], int& count, string name) {
+    if (count > 0) {
+        for (int i = 0; i < count; i++) {
+            if (wallets[i].ownerName == name) {
                 return i;
             }
 
         }
         return -1;
-        
+
     }
     return -1;
 }
 
-int findWalletByAddress(Wallet wallets[], int& count, unsigned long long address){
-    
-    if(count > 0){
-        for(int i = 0; i < count; i++){
-            if(wallets[i].address == address){
+int findWalletByAddress(Wallet wallets[], int& count, unsigned long long address) {
+
+    if (count > 0) {
+        for (int i = 0; i < count; i++) {
+            if (wallets[i].address == address) {
                 return i;
             }
 
         }
         return -1;
-        
+
     }
     return -1;
 }
-void showWallet(Wallet wallets[], int& count){
-    if(count <= 0){
-        cout << "No wallets found!"<<endl;
+void showWallet(Wallet wallets[], int& count) {
+    if (count <= 0) {
+        cout << "No wallets found!" << endl;
     }
-    if(count > 0){
-        cout << count <<" Wallets found"<<endl;
-        for(int i = 0; i < count; i++){
-            cout << "Wallet "<<i+1<< " | Name: "<<wallets[i].ownerName<<" | Address: "<<wallets[i].address<<" | Balance: "<<wallets[i].balance<<endl; 
+    if (count > 0) {
+        cout << count << " Wallets found" << endl;
+        for (int i = 0; i < count; i++) {
+            cout << "Wallet " << i + 1 << " | Name: " << wallets[i].ownerName << " | Address: " << wallets[i].address << " | Balance: " << wallets[i].balance << endl;
         }
-        
+
     }
 }
-bool validateTransaction(Wallet wallets[], const Transaction& t, int walletCount, string &out){
+bool validateTransaction(Wallet wallets[], const Transaction& t, int walletCount, string& out) {
     bool validate = true;
     int s = findWalletByAddress(wallets, walletCount, t.senderAddress);
-    int r = findWalletByAddress(wallets, walletCount, t.receiverAddress); 
-    if (t.amount <= 0.0){
+    int r = findWalletByAddress(wallets, walletCount, t.receiverAddress);
+    if (t.amount <= 0.0) {
         out = "Amount must be greater than zero!";
         validate = false;
-        }
-    else if (t.fee < 0.0){
+    }
+    else if (t.fee < 0.0) {
         out = "Fee is negative!";
         validate = false;
-        }
-    else if (s == -1){
+    }
+    else if (s == -1) {
         out = "Sender NOT found!";
         validate = false;
-        }
-    else if (r == -1){
+    }
+    else if (r == -1) {
         out = "Receiver NOT found!";
         validate = false;
-        }    
-    else if (r == s){
+    }
+    else if (r == s) {
         out = "Sender and Receiver are same";
         validate = false;
-        } 
-    else if(wallets[s].balance < (t.fee + t.amount)){
+    }
+    else if (wallets[s].balance < (t.fee + t.amount)) {
         out = "Insufficient Balance!";
         validate = false;
     }
-    else{
+    else {
         validate = true;
     }
-    return validate;               
+    return validate;
 }
-void handleCreateTransaction(Wallet wallets[], int walletCount, int& id, Mempool& mempool){
+void handleCreateTransaction(Wallet wallets[], int walletCount, int& id, Mempool& mempool) {
     unsigned long long senderAddress;
     unsigned long long receiverAddress;
     double amount, fee;
-    string out ="";
+    string out = "";
     cout << "Enter Senders's address: ";
     while (!readULL(senderAddress)) {
-            cout << "Please enter valid address." << endl;
-            }
+        cout << "Please enter valid address." << endl;
+    }
     cout << "Enter Receiver's address: ";
     while (!readULL(receiverAddress)) {
-            cout << "Please enter valid address." << endl;
-            }
+        cout << "Please enter valid address." << endl;
+    }
     cout << "Enter Amount: ";
     while (!readDouble(amount)) {
-            cout << "Enter a valid non-negative number: ";
+        cout << "Enter a valid non-negative number: ";
     }
     cout << "Enter Fee: ";
     while (!readDouble(fee)) {
-            cout << "Enter a valid non-negative number: ";
+        cout << "Enter a valid non-negative number: ";
     }
     Transaction t;
     t.id = id++;
-     
+
     t.senderAddress = senderAddress;
-    t.receiverAddress =  receiverAddress;
+    t.receiverAddress = receiverAddress;
     t.amount = amount;
     t.fee = fee;
     t.timestamp = time(0);
     t.signature = 0;   // TODO: replace with signData(...) when the signature code is ready
     t.status = PENDING; //(0 pending, 1 confirmed, 2 rejected):
-         
-    if(!(validateTransaction(wallets, t, walletCount, out))){
+
+    if (!(validateTransaction(wallets, t, walletCount, out))) {
         t.status = REJECTED;
         cout << "Transaction rejected: " << out << endl;
         return;
@@ -377,18 +405,18 @@ void handleCreateTransaction(Wallet wallets[], int walletCount, int& id, Mempool
         return;
     }
     cout << "Transaction queued." << endl;
-     
-        
 
-    
+
+
+
 }
-void initMempool(Mempool& m, int maxSize){
+void initMempool(Mempool& m, int maxSize) {
     m.count = 0;
     m.pendingTransactions = new Transaction[maxSize];
     m.maximumSize = maxSize;
 }
-bool addToMempool(Mempool& m, const Transaction& t){
-    if(m.count >= m.maximumSize){
+bool addToMempool(Mempool& m, const Transaction& t) {
+    if (m.count >= m.maximumSize) {
         return false;
     }
     m.pendingTransactions[m.count] = t;
@@ -396,29 +424,251 @@ bool addToMempool(Mempool& m, const Transaction& t){
     return true;
 
 }
-void showMempool(const Mempool& m){
-    if(m.count == 0){
-        cout << "Mempool is empty"<<endl;
+void showMempool(const Mempool& m) {
+    if (m.count == 0) {
+        cout << "Mempool is empty" << endl;
     }
-    else{
-        cout << "Mempool contains " << m.count << " Transactions."<<endl;
-        for(int i = 0; i < m.count; i++){
+    else {
+        cout << "Mempool contains " << m.count << " Transactions." << endl;
+        for (int i = 0; i < m.count; i++) {
             cout << "ID: " << m.pendingTransactions[i].id << " | Sender Address: " << m.pendingTransactions[i].senderAddress << " | Receivers Address: " << m.pendingTransactions[i].receiverAddress;
-            cout << " | Amount : "<< m.pendingTransactions[i].amount << " | Fee: "<< m.pendingTransactions[i].fee << " | Status: " << statusToText(m.pendingTransactions[i].status);
-            cout <<endl;
+            cout << " | Amount : " << m.pendingTransactions[i].amount << " | Fee: " << m.pendingTransactions[i].fee << " | Status: " << statusToText(m.pendingTransactions[i].status);
+            cout << endl;
         }
-        
+
     }
 }
-void freeMempool(Mempool& m){
+void freeMempool(Mempool& m) {
     delete[] m.pendingTransactions;
     m.pendingTransactions = nullptr;
     m.count = 0;
-    
+
 }
-string statusToText(int status){
+string statusToText(int status) {
     if (status == PENDING)   return "Pending";
     if (status == CONFIRMED) return "Confirmed";
     if (status == REJECTED)  return "Rejected";
     return "Unknown";
+}
+unsigned long long hashTransaction(const Transaction& t) {
+    char buf[256];
+    snprintf(buf, sizeof(buf), "%d|%llu|%llu|%.2f|%.2f|%lld|%llu",
+        t.id, t.senderAddress, t.receiverAddress, t.amount, t.fee, t.timestamp, t.signature);
+    return hashString(buf);
+}
+unsigned long long computeMerkleRoot(const Transaction* txs, int count) {
+    if (count == 0 || txs == nullptr) return hashString("");
+
+    unsigned long long* level = new unsigned long long[count + 1];
+    int n = count;
+    for (int i = 0; i < n; i++) {
+        level[i] = hashTransaction(txs[i]);
+    }
+
+    while (n > 1) {
+        if (n % 2 == 1) {
+            level[n] = level[n - 1];
+            n++;
+        }
+        int m = 0;
+        for (int i = 0; i < n; i += 2) {
+            char pair[64];
+            snprintf(pair, sizeof(pair), "%016llx%016llx", level[i], level[i + 1]);
+            level[m++] = hashString(pair);
+        }
+        n = m;
+    }
+
+    unsigned long long root = level[0];
+    delete[] level;
+    return root;
+}
+unsigned long long computeBlockHash(const Block& b) {
+    char buf[256];
+    snprintf(buf, sizeof(buf), "%d|%lld|%016llx|%016llx|%d|%d",
+        b.index, b.timestamp, b.previousHash, b.merkleRoot, b.nonce, b.difficulty);
+    return hashString(buf);
+}
+bool meetsDifficulty(unsigned long long hash, int difficulty) {
+    if (difficulty <= 0) return true;
+    if (difficulty >= 16) return hash == 0ULL;
+    return (hash >> (64 - difficulty * 4)) == 0ULL;
+}
+void mineBlock(Block* b, long& attempts, double& seconds) {
+    b->merkleRoot = computeMerkleRoot(b->transactions, b->transactionCount);
+    clock_t start = clock();
+    b->nonce = 0;
+    attempts = 0;
+    while (true) {
+        b->hash = computeBlockHash(*b);
+        attempts++;
+        if (meetsDifficulty(b->hash, b->difficulty)) break;
+        b->nonce++;
+    }
+    seconds = (double)(clock() - start) / CLOCKS_PER_SEC;
+}
+void initChain(Blockchain& c, int difficulty, double reward) {
+    Block* g = new Block();
+    g->index = 0;
+    g->timestamp = time(0);
+    g->previousHash = ZERO_HASH;
+    g->difficulty = difficulty;
+    g->transactions = nullptr;
+    g->transactionCount = 0;
+    g->next = nullptr;
+
+    long a;
+    double s;
+    mineBlock(g, a, s);
+
+    c.genesis = c.latestBlock = g;
+    c.chainLength = 1;
+    c.difficulty = difficulty;
+    c.miningReward = reward;
+}
+Block* addBlock(Blockchain& c, const Transaction* txs, int n) {
+    Block* b = new Block();
+    b->index = c.chainLength;
+    b->timestamp = time(0);
+    b->previousHash = c.latestBlock->hash;
+    b->difficulty = c.difficulty;
+    b->transactionCount = n;
+    b->next = nullptr;
+
+    if (n > 0 && txs != nullptr) {
+        b->transactions = new Transaction[n];
+        for (int i = 0; i < n; i++) {
+            b->transactions[i] = txs[i];
+            b->transactions[i].status = CONFIRMED;
+        }
+    }
+    else {
+        b->transactions = nullptr;
+    }
+
+    long a;
+    double s;
+    mineBlock(b, a, s);
+    printf("  mined block %d: nonce=%d attempts=%ld time=%.3fs hash=%016llx\n",
+        b->index, b->nonce, a, s, b->hash);
+
+    c.latestBlock->next = b;
+    c.latestBlock = b;
+    c.chainLength++;
+    return b;
+}
+void freeChain(Blockchain& c) {
+    Block* cur = c.genesis;
+    while (cur) {
+        Block* nx = cur->next;
+        delete[] cur->transactions;
+        delete cur;
+        cur = nx;
+    }
+    c.genesis = c.latestBlock = nullptr;
+    c.chainLength = 0;
+}
+bool verifyChain(const Blockchain& c) {
+    const Block* cur = c.genesis;
+    const Block* prev = nullptr;
+    int expectedIndex = 0;
+
+    while (cur) {
+        if (cur->index != expectedIndex) {
+            printf("FAIL at block %d: index out of sequence\n", expectedIndex);
+            return false;
+        }
+
+        unsigned long long h = computeBlockHash(*cur);
+        if (h != cur->hash) {
+            printf("FAIL at block %d: stored hash does not match recomputed hash\n", cur->index);
+            return false;
+        }
+
+        unsigned long long expectPrev = prev ? prev->hash : ZERO_HASH;
+        if (cur->previousHash != expectPrev) {
+            printf("FAIL at block %d: previous-hash link broken\n", cur->index);
+            return false;
+        }
+
+        if (cur->difficulty < c.difficulty || !meetsDifficulty(cur->hash, cur->difficulty)) {
+            printf("FAIL at block %d: proof-of-work condition not met\n", cur->index);
+            return false;
+        }
+
+        unsigned long long m = computeMerkleRoot(cur->transactions, cur->transactionCount);
+        if (m != cur->merkleRoot) {
+            printf("FAIL at block %d: Merkle root does not match the transactions\n", cur->index);
+            return false;
+        }
+
+        prev = cur;
+        cur = cur->next;
+        expectedIndex++;
+    }
+    printf("OK: chain valid (%d blocks)\n", c.chainLength);
+    return true;
+}
+void handleMineBlock(Blockchain& c, Mempool& m, Wallet wallets[], int walletCount) {
+    if (walletCount <= 0) {
+        cout << "Create at least one wallet first to receive the mining reward." << endl;
+        return;
+    }
+    if (m.count == 0) {
+        cout << "Mempool is empty. No transactions to mine." << endl;
+        return;
+    }
+    unsigned long long minerAddr;
+    cout << "Enter Miner's wallet address: ";
+    if (!readULL(minerAddr)) {
+        cout << "Invalid address." << endl;
+        return;
+    }
+    int minerIdx = findWalletByAddress(wallets, walletCount, minerAddr);
+    if (minerIdx == -1) {
+        cout << "Miner wallet not found." << endl;
+        return;
+    }
+    Transaction* validTxs = new Transaction[m.count];
+    int validCount = 0;
+    double totalFees = 0.0;
+    for (int i = 0; i < m.count; i++) {
+        string reason;
+        if (validateTransaction(wallets, m.pendingTransactions[i], walletCount, reason)) {
+            int s = findWalletByAddress(wallets, walletCount, m.pendingTransactions[i].senderAddress);
+            int r = findWalletByAddress(wallets, walletCount, m.pendingTransactions[i].receiverAddress);
+            wallets[s].balance -= (m.pendingTransactions[i].amount + m.pendingTransactions[i].fee);
+            wallets[r].balance += m.pendingTransactions[i].amount;
+            totalFees += m.pendingTransactions[i].fee;
+            validTxs[validCount++] = m.pendingTransactions[i];
+        }
+        else {
+            cout << "Skipping invalid transaction ID " << m.pendingTransactions[i].id << ": " << reason << endl;
+        }
+    }
+    if (validCount == 0) {
+        cout << "No valid transactions left to mine." << endl;
+        delete[] validTxs;
+        m.count = 0;
+        return;
+    }
+    addBlock(c, validTxs, validCount);
+    wallets[minerIdx].balance += (c.miningReward + totalFees);
+    cout << "Miner (" << wallets[minerIdx].ownerName << ") rewarded " << (c.miningReward + totalFees) << endl;
+    delete[] validTxs;
+    m.count = 0; // clear mempool
+}
+void showBlockchain(const Blockchain& c) {
+    const Block* cur = c.genesis;
+    cout << "\n=== BLOCKCHAIN (Length: " << c.chainLength << ", Difficulty: " << c.difficulty << ") ===" << endl;
+    while (cur) {
+        printf("Block #%d | Nonce: %d | PrevHash: %016llx | MerkleRoot: %016llx | Hash: %016llx | Txs: %d\n",
+            cur->index, cur->nonce, cur->previousHash, cur->merkleRoot, cur->hash, cur->transactionCount);
+        for (int i = 0; i < cur->transactionCount; i++) {
+            const Transaction& t = cur->transactions[i];
+            cout << "   -> Tx #" << t.id << ": " << t.senderAddress << " -> " << t.receiverAddress
+                << " | Amount: " << t.amount << " | Fee: " << t.fee << " | Status: " << statusToText(t.status) << endl;
+        }
+        cur = cur->next;
+    }
 }
