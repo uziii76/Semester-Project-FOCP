@@ -51,10 +51,9 @@ struct Mempool {
 static const long long ID1 = 588839;
 static const long long ID2 = 594915;
 static const long long ID3 = 597972;
-static const long long SEED1 = (ID1 * ID2) ^ (ID3 * 1000003ULL);
-static const long long SEED2 = (ID1 + ID2 + ID3) * 0x9E3779B97F4A7C15ULL
-
-static unsigned long long rotl(unsigned long long, int);
+static const unsigned long long SEED1 = (ID1 * ID2) ^ (ID3 * 1000003ULL);
+static const unsigned long long SEED2 = (ID1 + ID2 + ID3) * 0x9E3779B97F4A7C15ULL;
+static unsigned long long rotateLeft(unsigned long long, int);
 unsigned long long hashString(const string&);
 bool createWallet(Wallet wallets[], int&, int, string&, int);
 bool readInt(int& );
@@ -71,6 +70,10 @@ bool addToMempool(Mempool& m, const Transaction& t);
 void showMempool(const Mempool& m);
 void freeMempool(Mempool& m);
 string statusToText(int status);
+unsigned long long hashTransaction(const Transaction& t);
+unsigned long long signTransaction(const Transaction& t, unsigned long long privateKey);
+bool verifySignature(const Transaction& t, unsigned long long publicKey);
+
 const int PENDING = 0;
 const int CONFIRMED = 1;
 const int REJECTED = 2;
@@ -159,7 +162,7 @@ int main()
     freeMempool(mempool);
     return 0;
 }
-static unsigned long long rotl(unsigned long long x, int r) {
+static unsigned long long rotateLeft(unsigned long long x, int r) {
     return (x << r) | (x >> (64 - r));
 }
 unsigned long long hashString(const string& input) {
@@ -169,13 +172,13 @@ unsigned long long hashString(const string& input) {
     for (size_t i = 0; i < input.size(); i++) {
         h1 ^= (unsigned char)input[i];
         h1 *= 1099511628211ULL;
-        h1 = rotl(h1, 13);
+        h1 = rotateLeft(h1, 13);
         h2 += h1 ^ (h2 >> 7);
         h2 *= 0x9E3779B97F4A7C15ULL;
-        h2 = rotl(h2, 29);
+        h2 = rotateLeft(h2, 29);
     }
 
-    unsigned long long r = h1 ^ rotl(h2, 31);
+    unsigned long long r = h1 ^ rotateLeft(h2, 31);
 
     r ^= r >> 33;
     r *= 0xFF51AFD7ED558CCDULL;
@@ -253,9 +256,9 @@ bool createWallet(Wallet wallets[], int& walletCount, int maximumSize, string& n
     Wallet w;
     
     w.ownerName = name;
-    w.privateKey = rand() % 20;
+    w.privateKey = 1000 + rand() % 9000;
     w.publicKey = w.privateKey * 3;
-    w.address = 1000 + walletCount; //hash
+    w.address = hashString(to_string(w.publicKey)) % 1000000000000000000ULL;
     w.balance = startBalance;
     wallets[walletCount++] = w;
     cout << "Wallet Created Successfully."<<endl;
@@ -363,14 +366,23 @@ void handleCreateTransaction(Wallet wallets[], int walletCount, int& id, Mempool
     t.amount = amount;
     t.fee = fee;
     t.timestamp = time(0);
-    t.signature = 0;   // TODO: replace with signData(...) when the signature code is ready
+    t.signature = 0;   
     t.status = PENDING; //(0 pending, 1 confirmed, 2 rejected):
-         
+   
     if(!(validateTransaction(wallets, t, walletCount, out))){
         t.status = REJECTED;
         cout << "Transaction rejected: " << out << endl;
         return;
     }
+    int s = findWalletByAddress(wallets, walletCount, t.senderAddress);
+    t.signature = signTransaction(t, wallets[s].privateKey);
+    t.amount += 1;
+     if (!verifySignature(t, wallets[s].publicKey)) {
+        t.status = REJECTED;
+        cout << "Transaction rejected: Invalid signature." << endl;
+        return;
+    }
+
     if (!addToMempool(mempool, t)) {
         t.status = REJECTED;
         cout << "Mempool is full. Transaction rejected." << endl;
@@ -405,6 +417,7 @@ void showMempool(const Mempool& m){
         for(int i = 0; i < m.count; i++){
             cout << "ID: " << m.pendingTransactions[i].id << " | Sender Address: " << m.pendingTransactions[i].senderAddress << " | Receivers Address: " << m.pendingTransactions[i].receiverAddress;
             cout << " | Amount : "<< m.pendingTransactions[i].amount << " | Fee: "<< m.pendingTransactions[i].fee << " | Status: " << statusToText(m.pendingTransactions[i].status);
+            cout << " | Signature: " << m.pendingTransactions[i].signature;
             cout <<endl;
         }
         
@@ -421,4 +434,18 @@ string statusToText(int status){
     if (status == CONFIRMED) return "Confirmed";
     if (status == REJECTED)  return "Rejected";
     return "Unknown";
+}
+unsigned long long hashTransaction(const Transaction& t){
+    string ht = to_string(t.senderAddress) + "|" + to_string(t.receiverAddress) + "|" + to_string(t.timestamp) + "|" + to_string(t.fee) + "|" + to_string(t.amount);
+    return hashString(ht);
+}
+unsigned long long signTransaction(const Transaction& t, unsigned long long privateKey){
+    return hashString((to_string(hashTransaction(t))) + "|" + to_string(privateKey));
+}
+bool verifySignature(const Transaction& t, unsigned long long publicKey){
+    if(publicKey % 3 != 0){
+        return false;
+    }
+    unsigned long long privateKey = publicKey / 3;
+    return t.signature == signTransaction(t,privateKey);
 }
