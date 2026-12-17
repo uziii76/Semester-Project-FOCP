@@ -47,7 +47,15 @@ struct Mempool {
     int count;
     int maximumSize;
 };
-unsigned long long hashString(const string& input);
+
+static const long long ID1 = 588839;
+static const long long ID2 = 594915;
+static const long long ID3 = 597972;
+static const long long SEED1 = (ID1 * ID2) ^ (ID3 * 1000003ULL);
+static const long long SEED2 = (ID1 + ID2 + ID3) * 0x9E3779B97F4A7C15ULL
+
+static unsigned long long rotl(unsigned long long, int);
+unsigned long long hashString(const string&);
 bool createWallet(Wallet wallets[], int&, int, string&, int);
 bool readInt(int& );
 bool readULL(unsigned long long& );
@@ -151,10 +159,31 @@ int main()
     freeMempool(mempool);
     return 0;
 }
-unsigned long long hashString(const string& s) {
-    unsigned long long h = 0;
-    for (char c : s) h = h * 31 + c;
-    return h;
+static unsigned long long rotl(unsigned long long x, int r) {
+    return (x << r) | (x >> (64 - r));
+}
+unsigned long long hashString(const string& input) {
+    unsigned long long h1 = SEED1;
+    unsigned long long h2 = SEED2;
+
+    for (size_t i = 0; i < input.size(); i++) {
+        h1 ^= (unsigned char)input[i];
+        h1 *= 1099511628211ULL;
+        h1 = rotl(h1, 13);
+        h2 += h1 ^ (h2 >> 7);
+        h2 *= 0x9E3779B97F4A7C15ULL;
+        h2 = rotl(h2, 29);
+    }
+
+    unsigned long long r = h1 ^ rotl(h2, 31);
+
+    r ^= r >> 33;
+    r *= 0xFF51AFD7ED558CCDULL;
+    r ^= r >> 33;
+    r *= 0xC4CEB9FE1A85EC53ULL;
+    r ^= r >> 33;
+
+    return r;
 }
 void showMenu(){
     cout << "1. Create Wallet"<<endl;
