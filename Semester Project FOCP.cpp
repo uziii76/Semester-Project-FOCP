@@ -871,3 +871,81 @@ bool loadData(const string& file, Wallet wallets[], int maxWallet, int& walletCo
     delete[] tmpE;
     return ok;
 }
+// ------------------------- SESSION REPORT -----------------------------
+// This section produces the "Statistics and Summary Report" from the project brief.
+// It is shown automatically when the program exits (menu option 0) and on demand (option 15).
+
+// Saves one rejected transaction / escrow order together with the reason it was rejected.
+// Called from handleCreateTransaction and handleCreateEscrow at the moment of rejection.
+/*
+void logRejection(const string& source, int id, const string& reason){
+    sessionStats.rejectedTotal++;                 // always count it
+    if (sessionStats.rejectionCount < 200) {      // only store the reason while there is space
+        RejectionRecord& r = sessionStats.rejections[sessionStats.rejectionCount++];
+        r.source = source;
+        r.id = id;
+        r.reason = reason;
+    }
+}
+
+// Mining hook: your mining function should call this once after each mined block so that
+// blocks mined, hash attempts, mining time, fees collected and transactions mined are updated.
+//   attempts = nonces tried, seconds = time taken, fees = total fees in the block,
+//   txCount  = number of transactions in the block
+void recordMinedBlock(unsigned long long attempts, double seconds, double fees, int txCount){
+    sessionStats.blocksMined++;
+    sessionStats.hashAttempts += attempts;
+    sessionStats.totalMiningSeconds += seconds;
+    sessionStats.totalFeesCollected += fees;
+    sessionStats.transactionsMined += txCount;
+}
+*/
+
+/*
+// Prints the full end-of-session report.
+void showSessionReport(Wallet wallets[], int walletCount, const Mempool& m, const EscrowBook& b){
+    cout << endl << "########## SESSION SUMMARY REPORT ##########" << endl;
+
+    // 1. Blocks mined (stays 0 until mining code calls recordMinedBlock)
+    cout << "Blocks mined: " << sessionStats.blocksMined << endl;
+
+    // 2. Total transactions: entered by the user, still waiting, mined, and rejected.
+    //    rejectedTotal also contains rejected escrow orders, so those are subtracted here.
+    cout << "Total transactions entered: " << sessionStats.transactionsSubmitted
+         << " (Queued in mempool: " << m.count
+         << ", Mined into blocks: " << sessionStats.transactionsMined
+         << ", Rejected: " << (sessionStats.rejectedTotal - b.rejectedCount) << ")" << endl;
+    cout << "Escrow orders entered: " << (b.count + b.rejectedCount)
+         << " (Accepted: " << b.count << ", Rejected: " << b.rejectedCount << ")" << endl;
+
+    // 3. Average mining time = total time / blocks mined (avoid dividing by zero)
+    if (sessionStats.blocksMined > 0)
+        cout << "Average mining time: " << (sessionStats.totalMiningSeconds / sessionStats.blocksMined) << " seconds" << endl;
+    else
+        cout << "Average mining time: N/A (no blocks mined)" << endl;
+
+    // 4. Hash attempts and 5. total fees collected by miners
+    cout << "Total hash attempts: " << sessionStats.hashAttempts << endl;
+    cout << "Total fees collected (mined blocks): " << sessionStats.totalFeesCollected << endl;
+
+    // 6. Rejected transactions with their reasons
+    cout << "Rejected transactions with reasons: " << sessionStats.rejectedTotal << endl;
+    if (sessionStats.rejectedTotal == 0) {
+        cout << "  None" << endl;
+    } else {
+        for (int i = 0; i < sessionStats.rejectionCount; i++) {
+            const RejectionRecord& r = sessionStats.rejections[i];
+            cout << "  " << (i + 1) << ". " << r.source;
+            if (r.id != 0) cout << " #" << r.id;     // escrow orders have no id at rejection time
+            cout << " - " << r.reason << endl;
+        }
+        if (sessionStats.rejectedTotal > sessionStats.rejectionCount)
+            cout << "  (" << (sessionStats.rejectedTotal - sessionStats.rejectionCount) << " more not listed)" << endl;
+    }
+
+    // 7. Richest wallet, balances and escrow totals come from showStatistics (option 12)
+    showStatistics(wallets, walletCount, m, b);
+}
+*/
+
+
