@@ -3,6 +3,7 @@
 A console-based blockchain simulator in C++ that creates wallets, signs and queues transactions, mines blocks with proof-of-work, and verifies the whole chain, including detection of tampering. It models a campus food-delivery payment system where students pay food outlets and delivery partners through a custom blockchain with an escrow mechanism. No classes, no external libraries.
 
 **Team Foodies:** Mustafa Asim, Uzair Hassan Farooq, Muhammad Daud
+
 **Git repository:** https://github.com/uziii76/Semester-Project-FOCP
 
 ---
