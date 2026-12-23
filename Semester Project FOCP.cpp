@@ -3,7 +3,8 @@
 #include <cctype>
 #include <ctime>
 #include <cstdlib>
-#include <fstream> 
+#include <fstream>
+#include <sstream>
 #include <cstdio>
 
 using namespace std;
@@ -173,11 +174,13 @@ bool readWalletsFromFile(ifstream& in, Wallet tmpW[], int maxWallet, int& wc);
 bool readMempoolFromFile(ifstream& in, Transaction tmpT[], int maxSize, int& tc);
 bool readEscrowFromFile(ifstream& in, EscrowOrder tmpE[], int maxSize, int& ec, int& nextEsc, int& rejected);
 bool readChainFromFile(ifstream& in, Blockchain& temp);
+bool checksumMatches(const string& file);
 // --- Demos And Sample Data ---
 void showAvalancheDemo();
 void addSampleData(Wallet wallets[], int& walletCount, int maxWallet);
 
 // ===== MAIN =====
+// Sets up the data, runs the menu loop and frees all memory.
 int main()
 {
     srand(time(0));
@@ -326,10 +329,12 @@ int main()
 }
 
 // ===== HASHING =====
+// Rotates the bits of x left by r places.
 static unsigned long long rotateLeft(unsigned long long x, int r) {
     return (x << r) | (x >> (64 - r));
 }
 
+// Custom 64-bit hash, seeded from the team's roll numbers.
 unsigned long long hashString(const string& input) {
     unsigned long long h1 = SEED1;
     unsigned long long h2 = SEED2;
@@ -355,6 +360,7 @@ unsigned long long hashString(const string& input) {
 }
 
 // ===== MENU AND INPUT =====
+// Prints the main menu.
 void showMenu() {
     cout << "\n--- BLOCKCHAIN MENU ---" << endl;
     cout << "1. Create Wallet" << endl;
@@ -384,6 +390,7 @@ void showMenu() {
 
 }
 
+// Reads a non-negative whole number; returns false on bad input.
 bool readInt(int& value) {
     string line;
     getline(cin, line);
@@ -395,6 +402,7 @@ bool readInt(int& value) {
     return true;
 }
 
+// Reads a large whole number (used for addresses).
 bool readULL(unsigned long long& value) {
     string line;
     getline(cin, line);
@@ -406,6 +414,7 @@ bool readULL(unsigned long long& value) {
     return true;
 }
 
+// Reads a non-negative decimal number.
 bool readDouble(double& value) {
     string line;
     getline(cin, line);
@@ -431,6 +440,7 @@ bool readDouble(double& value) {
 }
 
 // ===== WALLETS =====
+// Creates a wallet with a new key pair and address.
 bool createWallet(Wallet wallets[], int& walletCount, int maximumSize, string& name, int startBalance) {
     if (walletCount >= maximumSize) {
         cout << "Total Limit Reached." << endl;
@@ -457,6 +467,7 @@ bool createWallet(Wallet wallets[], int& walletCount, int maximumSize, string& n
     return true;
 }
 
+// Returns the wallet's position by name, or -1.
 int findWalletByName(Wallet wallets[], int& count, string name) {
     if (count > 0) {
         for (int i = 0; i < count; i++) {
@@ -471,6 +482,7 @@ int findWalletByName(Wallet wallets[], int& count, string name) {
     return -1;
 }
 
+// Returns the wallet's position by address, or -1.
 int findWalletByAddress(Wallet wallets[], int& count, unsigned long long address) {
 
     if (count > 0) {
@@ -486,6 +498,7 @@ int findWalletByAddress(Wallet wallets[], int& count, unsigned long long address
     return -1;
 }
 
+// Lists all wallets and their balances.
 void showWallet(Wallet wallets[], int& count) {
     if (count <= 0) {
         cout << "No wallets found!" << endl;
@@ -502,6 +515,7 @@ void showWallet(Wallet wallets[], int& count) {
 }
 
 // ===== TRANSACTIONS AND SIGNATURES =====
+// Checks a transfer against all rules; 'out' receives the reason if it fails.
 bool validateTransaction(Wallet wallets[], const Transaction& t, int walletCount, string& out) {
     bool validate = true;
     int s = findWalletByAddress(wallets, walletCount, t.senderAddress);
@@ -540,6 +554,7 @@ bool validateTransaction(Wallet wallets[], const Transaction& t, int walletCount
     return validate;
 }
 
+// Reads, validates, signs and queues a transfer.
 void handleCreateTransaction(Wallet wallets[], int walletCount, int& id, Mempool& mempool) {
     unsigned long long senderAddress;
     unsigned long long receiverAddress;
@@ -597,6 +612,7 @@ void handleCreateTransaction(Wallet wallets[], int walletCount, int& id, Mempool
     cout << "Transaction queued." << endl;
 }
 
+// Converts a status number to words.
 string statusToText(int status) {
     if (status == PENDING)   return "Pending";
     if (status == CONFIRMED) return "Confirmed";
@@ -604,15 +620,18 @@ string statusToText(int status) {
     return "Unknown";
 }
 
+// Hashes the contents of a transaction.
 unsigned long long hashTransaction(const Transaction& t){
     string ht = to_string(t.id) + "|" + to_string(t.senderAddress) + "|" + to_string(t.receiverAddress) + "|" + to_string(t.timestamp) + "|" + to_string(t.fee) + "|" + to_string(t.amount);
     return hashString(ht);
 }
 
+// Toy signature: hash of the transaction hash and private key.
 unsigned long long signTransaction(const Transaction& t, unsigned long long privateKey){
     return hashString((to_string(hashTransaction(t))) + "|" + to_string(privateKey));
 }
 
+// Rebuilds the signature from the public key and compares.
 bool verifySignature(const Transaction& t, unsigned long long publicKey){
     if(publicKey % 3 != 0){
         return false;
@@ -622,12 +641,14 @@ bool verifySignature(const Transaction& t, unsigned long long publicKey){
 }
 
 // ===== MEMPOOL =====
+// Allocates the mempool array.
 void initMempool(Mempool& m, int maxSize) {
     m.count = 0;
     m.pendingTransactions = new Transaction[maxSize];
     m.maximumSize = maxSize;
 }
 
+// Adds a transaction; returns false if the mempool is full.
 bool addToMempool(Mempool& m, const Transaction& t) {
     if (m.count >= m.maximumSize) {
         return false;
@@ -638,6 +659,7 @@ bool addToMempool(Mempool& m, const Transaction& t) {
 
 }
 
+// Prints all pending transactions.
 void showMempool(const Mempool& m) {
     if (m.count == 0) {
         cout << "Mempool is empty" << endl;
@@ -654,6 +676,7 @@ void showMempool(const Mempool& m) {
     }
 }
 
+// Frees the mempool array.
 void freeMempool(Mempool& m) {
     delete[] m.pendingTransactions;
     m.pendingTransactions = nullptr;
@@ -675,6 +698,7 @@ void sortMempoolByFee(Mempool& m) {
 }
 
 // ===== BLOCKCHAIN AND MINING =====
+// Pairs hashes until one remains; an odd last hash is duplicated.
 unsigned long long computeMerkleRoot(const Transaction* txs, int count) {
     if (count == 0 || txs == nullptr) return hashString("");
 
@@ -702,6 +726,7 @@ unsigned long long computeMerkleRoot(const Transaction* txs, int count) {
     return root;
 }
 
+// Hashes the block header and data.
 unsigned long long computeBlockHash(const Block& b) {
     string s = to_string(b.index) + "|" + to_string(b.timestamp) + "|" +
                to_string(b.previousHash) + "|" + to_string(b.merkleRoot) + "|" +
@@ -709,6 +734,7 @@ unsigned long long computeBlockHash(const Block& b) {
     return hashString(s);
 }
 
+// True if the hash is below the difficulty limit.
 bool meetsDifficulty(unsigned long long hash, int difficulty) {
     if (difficulty <= 0) return true;
     if (difficulty >= 16) return hash == 0ULL;
@@ -720,6 +746,7 @@ bool meetsDifficulty(unsigned long long hash, int difficulty) {
     return hash < limit;
 }
 
+// Proof-of-work: increases the nonce until the hash qualifies.
 void mineBlock(Block* b, long& attempts, double& seconds) {
     b->merkleRoot = computeMerkleRoot(b->transactions, b->transactionCount);
     clock_t start = clock();
@@ -734,6 +761,7 @@ void mineBlock(Block* b, long& attempts, double& seconds) {
     seconds = (double)(clock() - start) / CLOCKS_PER_SEC;
 }
 
+// Creates and mines the genesis block.
 void initChain(Blockchain& c, int difficulty, double reward) {
     Block* g = new Block();
     g->index = 0;
@@ -755,6 +783,7 @@ void initChain(Blockchain& c, int difficulty, double reward) {
     c.miningReward = reward;
 }
 
+// Builds, mines and links a new block.
 Block* addBlock(Blockchain& c, const Transaction* txs, int n) {
     Block* b = new Block();
     b->index = c.chainLength;
@@ -790,6 +819,7 @@ Block* addBlock(Blockchain& c, const Transaction* txs, int n) {
     return b;
 }
 
+// Frees every block and its transactions.
 void freeChain(Blockchain& c) {
     Block* cur = c.genesis;
     while (cur) {
@@ -802,6 +832,7 @@ void freeChain(Blockchain& c) {
     c.chainLength = 0;
 }
 
+// Mines the mempool, highest fee first, and pays the miner.
 void handleMineBlock(Blockchain& c, Mempool& m, Wallet wallets[], int walletCount) {
     if (walletCount <= 0) {
         cout << "Create at least one wallet first to receive the mining reward." << endl;
@@ -883,6 +914,7 @@ void handleMineBlock(Blockchain& c, Mempool& m, Wallet wallets[], int walletCoun
     m.count = 0;                                  // clear mempool
 }
 
+// Prints every block and transaction.
 void showBlockchain(const Blockchain& c) {
     const Block* cur = c.genesis;
     cout << "\n=== BLOCKCHAIN (Length: " << c.chainLength << ", Difficulty: " << c.difficulty << ") ===" << endl;
@@ -905,6 +937,7 @@ void showBlockchain(const Blockchain& c) {
 }
 
 // ===== VERIFICATION AND TAMPER DEMO =====
+// Walks the chain and reports the first failure.
 bool verifyChain(const Blockchain& c, Wallet wallets[], int walletCount) {
     const Block* cur = c.genesis;
     const Block* prev = nullptr;
@@ -952,8 +985,24 @@ bool verifyChain(const Blockchain& c, Wallet wallets[], int walletCount) {
         // check every transaction in this block
         for (int i = 0; i < cur->transactionCount; i++) {
             const Transaction& t = cur->transactions[i];
-            if (t.senderAddress == COINBASE_ADDRESS || t.senderAddress == ESCROW_ADDRESS) 
-                continue;   // reward and escrow records have no signature
+            if (t.status != CONFIRMED) {
+                printf("FAIL at block %d: Tx #%d status was altered\n", cur->index, t.id);
+                return false;
+            }
+            if ((t.senderAddress == COINBASE_ADDRESS || t.senderAddress == ESCROW_ADDRESS) && t.signature != 0) {
+                printf("FAIL at block %d: unsigned record has a signature\n", cur->index);
+                return false;
+            }
+            if (t.senderAddress == COINBASE_ADDRESS) continue;
+
+            // (f) double spend: the same transaction ID must not appear twice in the chain
+            int copies = countTransactionId(c, t.id);
+            if (copies > 1) {
+                printf("FAIL at block %d: Tx #%d appears more than once (double-spend)\n", cur->index, t.id);
+                return false;
+            }
+
+            if (t.senderAddress == ESCROW_ADDRESS) continue;
 
             // (e) signature must match the sender's key
             int s = findWalletByAddress(wallets, walletCount, t.senderAddress);
@@ -962,12 +1011,6 @@ bool verifyChain(const Blockchain& c, Wallet wallets[], int walletCount) {
                 return false;
             }
 
-            // (f) double spend: the same transaction ID must not appear twice in the chain
-            int copies = countTransactionId(c, t.id);
-            if (copies > 1) {
-                printf("FAIL at block %d: Tx #%d appears more than once (double-spend)\n", cur->index, t.id);
-                return false;
-            }
         }
 
         prev = cur;
@@ -1002,6 +1045,7 @@ int countTransactionId(const Blockchain& c, int id) {
     return copies;
 }
 
+// Changes a value, shows the verifier catching it, then restores it.
 void handleTamper(Blockchain& c, Wallet wallets[], int walletCount) {
     if (c.chainLength < 2) {
         cout << "Mine at least one block first." << endl;
@@ -1102,6 +1146,7 @@ void handleTamper(Blockchain& c, Wallet wallets[], int walletCount) {
 }
 
 // ===== ESCROW =====
+// Allocates the escrow order array.
 void initEscrowBook(EscrowBook& b, int maxSize) {
     b.orders = new EscrowOrder[maxSize];
     b.count = 0;
@@ -1110,12 +1155,14 @@ void initEscrowBook(EscrowBook& b, int maxSize) {
     b.rejectedCount = 0;
 }
 
+// Frees the escrow order array.
 void freeEscrowBook(EscrowBook& b) {
     delete[] b.orders;
     b.orders = nullptr;
     b.count = 0;
 }
 
+// Converts an escrow state to words.
 string escrowStateToText(int state) {
     if (state == ESCROW_HELD)     return "Held in Escrow";
     if (state == ESCROW_RELEASED) return "Released";
@@ -1123,6 +1170,7 @@ string escrowStateToText(int state) {
     return "Unknown";
 }
 
+// Returns the order's position, or -1.
 int findEscrowById(const EscrowBook& b, int id) {
     for (int i = 0; i < b.count; i++) {
         if (b.orders[i].id == id) return i;
@@ -1130,6 +1178,7 @@ int findEscrowById(const EscrowBook& b, int id) {
     return -1;
 }
 
+// Builds a zero-fee record for an escrow movement.
 Transaction makeEscrowRecord(int id, unsigned long long from, unsigned long long to, double amount) {
     Transaction t;
     t.id = id;
@@ -1143,6 +1192,7 @@ Transaction makeEscrowRecord(int id, unsigned long long from, unsigned long long
     return t;
 }
 
+// Reserves the student's money and queues the lock record.
 void handleCreateEscrow(Wallet wallets[], int walletCount, EscrowBook& book, int& nextTxId, Mempool& mempool) {
     unsigned long long studentAddr, outletAddr, deliveryAddr;
     double food, deliveryFee;
@@ -1213,6 +1263,7 @@ void handleCreateEscrow(Wallet wallets[], int walletCount, EscrowBook& book, int
     cout << "Escrow record queued for mining." << endl;
 }
 
+// Releases held money to the outlet and delivery partner.
 void handleConfirmDelivery(Wallet wallets[], int walletCount, EscrowBook& book, int& nextTxId, Mempool& mempool) {
     int id;
     cout << "Enter Escrow Order ID: ";
@@ -1266,6 +1317,7 @@ void handleConfirmDelivery(Wallet wallets[], int walletCount, EscrowBook& book, 
     cout << "Release records queued for mining." << endl;
 }
 
+// Returns held money to the student.
 void handleRefundEscrow(Wallet wallets[], int walletCount, EscrowBook& book, int& nextTxId, Mempool& mempool) {
     int id;
     cout << "Enter Escrow Order ID to cancel: ";
@@ -1304,6 +1356,7 @@ void handleRefundEscrow(Wallet wallets[], int walletCount, EscrowBook& book, int
     cout << "Refund record queued for mining." << endl;
 }
 
+// Lists all escrow orders.
 void showEscrowOrders(const EscrowBook& b) {
     if (b.count == 0) {
         cout << "No escrow orders." << endl;
@@ -1321,6 +1374,7 @@ void showEscrowOrders(const EscrowBook& b) {
 }
 
 // ===== ADMIN (BLACKLIST) =====
+// Password-protected blacklist menu.
 void handleAdmin(Wallet wallets[], int walletCount) {
     string password;
     cout << "Enter admin password: ";
@@ -1379,6 +1433,7 @@ void handleAdmin(Wallet wallets[], int walletCount) {
 }
 
 // ===== EXPLORER AND STATISTICS =====
+// Sub-menu for browsing wallets, orders and blocks.
 void showExplorer(Wallet wallets[], int walletCount, const Mempool& m, const EscrowBook& b, const Blockchain& c) {
     int choice = -1;
     do {
@@ -1517,6 +1572,7 @@ void showExplorer(Wallet wallets[], int walletCount, const Mempool& m, const Esc
     } while (choice != 0);
 }
 
+// Prints wallet, mempool and escrow totals.
 void showStatistics(Wallet wallets[], int walletCount, const Mempool& m, const EscrowBook& b) {
     cout << endl << "===== Statistics Summary =====" << endl;
     cout << "Total wallets: " << walletCount << endl;
@@ -1558,6 +1614,7 @@ void showStatistics(Wallet wallets[], int walletCount, const Mempool& m, const E
     cout << "==============================" << endl;
 }
 
+// Records why something was rejected.
 void logRejection(string reason) {
     if (rejectedTotal < 100) {
         rejectedReasons[rejectedTotal] = reason;
@@ -1565,6 +1622,7 @@ void logRejection(string reason) {
     rejectedTotal++;
 }
 
+// Prints the session summary.
 void showSessionReport(Wallet wallets[], int walletCount, const Mempool& m, const EscrowBook& b) {
     cout << endl << "########## SESSION SUMMARY ##########" << endl;
     cout << "Blocks mined: " << blocksMined << endl;
@@ -1594,12 +1652,12 @@ void showSessionReport(Wallet wallets[], int walletCount, const Mempool& m, cons
 }
 
 // ===== FILE HANDLING =====
+// Saves the whole state to a file, ending with a checksum.
 bool saveData(const string& file, Wallet wallets[], int walletCount, const Mempool& m, int nextTransactionId, const EscrowBook& b, const Blockchain& c) {
-    ofstream out(file.c_str());
-    if (!out) return false;
+    ostringstream out;              // build the whole file in memory first
     out.precision(15);
 
-    out << "CAMPUSBITE_V2" << endl;
+    out << "CAMPUSBITE_V3" << endl;
     out << walletCount << endl;
     for (int i = 0; i < walletCount; i++) {
         out << wallets[i].ownerName << endl;
@@ -1641,8 +1699,31 @@ bool saveData(const string& file, Wallet wallets[], int walletCount, const Mempo
         cur = cur->next;
     }
 
-    out.close();
-    return !out.fail();
+    // session counters, so the summary is still correct after loading
+    out << blocksMined << " " << totalAttempts << " " << totalMiningTime << " "
+        << totalFeesCollected << " " << transactionsEntered << " " << transactionsMined << " "
+        << rejectedTotal << endl;
+    for (int i = 0; i < rejectedTotal && i < 100; i++) out << rejectedReasons[i] << endl;
+
+    // the last line is a checksum of everything above it
+    ofstream fileOut(file.c_str());
+    if (!fileOut) return false;
+    fileOut << out.str() << "CHECKSUM " << hashString(out.str()) << endl;
+    fileOut.close();
+    return !fileOut.fail();
+}
+
+// True only if the last line matches the hash of everything before it.
+bool checksumMatches(const string& file) {
+    ifstream in(file.c_str());
+    string line, body, last;
+    bool first = true;
+    while (getline(in, line)) {
+        if (!first) body += last + "\n";
+        last = line;
+        first = false;
+    }
+    return last == "CHECKSUM " + to_string(hashString(body));
 }
 
 // Reads the wallet part of the file. Returns false if anything is wrong.
@@ -1724,13 +1805,14 @@ bool readChainFromFile(ifstream& in, Blockchain& temp) {
     return true;
 }
 
+// Loads into temporary storage; replaces current data only if all checks pass.
 bool loadData(const string& file, Wallet wallets[], int maxWallet, int& walletCount, Mempool& m, int& nextTransactionId, EscrowBook& b, Blockchain& c) {
     ifstream in(file.c_str());
     if (!in) return false;
 
     string line;
     getline(in, line);
-    if (line != "CAMPUSBITE_V2") return false;
+    if (line != "CAMPUSBITE_V3") return false;
 
     // everything is read into temporary storage first
     Wallet* tmpW = new Wallet[maxWallet];
@@ -1753,8 +1835,26 @@ bool loadData(const string& file, Wallet wallets[], int maxWallet, int& walletCo
     temp.miningReward = c.miningReward;
     if (ok && !readChainFromFile(in, temp)) ok = false;
 
-    // the loaded chain must pass verification
+    // session counters
+    int mined = 0, entered = 0, inBlocks = 0, rejCount = 0;
+    long attempts = 0;
+    double mineTime = 0, fees = 0;
+    string reasons[100];
+    if (ok && !(in >> mined >> attempts >> mineTime >> fees >> entered >> inBlocks >> rejCount)) ok = false;
+    if (ok) {
+        getline(in, line);
+        for (int i = 0; i < rejCount && i < 100; i++) getline(in, reasons[i]);
+    }
+
+    // the loaded chain must pass verification (this reports the exact block)
     if (ok && !verifyChain(temp, tmpW, wc)) ok = false;
+
+    // catches edits outside the block checks, e.g. balances or a deleted last block
+    if (ok && !checksumMatches(file)) {
+        cout << "FAIL: saved file was edited (checksum mismatch in wallets, mempool, escrow, "
+             << "counters or number of blocks)" << endl;
+        ok = false;
+    }
 
     if (ok) {
         for (int i = 0; i < wc; i++) wallets[i] = tmpW[i];
@@ -1766,6 +1866,14 @@ bool loadData(const string& file, Wallet wallets[], int maxWallet, int& walletCo
         b.count = ec;
         b.nextId = nextEsc;
         b.rejectedCount = rejected;
+        blocksMined = mined;
+        totalAttempts = attempts;
+        totalMiningTime = mineTime;
+        totalFeesCollected = fees;
+        transactionsEntered = entered;
+        transactionsMined = inBlocks;
+        rejectedTotal = rejCount;
+        for (int i = 0; i < 100; i++) rejectedReasons[i] = reasons[i];
 
         freeChain(c);                   // throw away the old chain, use the loaded one
         c.genesis = temp.genesis;
@@ -1783,6 +1891,7 @@ bool loadData(const string& file, Wallet wallets[], int maxWallet, int& walletCo
 }
 
 // ===== DEMOS AND SAMPLE DATA =====
+// Compares the hashes of two texts bit by bit.
 void showAvalancheDemo() {
     string a, b;
     cout << "Enter first text (example: C4-Biryani-Rs.500): ";
@@ -1815,6 +1924,7 @@ void showAvalancheDemo() {
     cout << "Bits that are different: " << differentBits << " out of 64" << endl;
     cout << "Percentage different: " << (differentBits * 100 / 64) << "%" << endl;
 }
+// Creates eight demo wallets.
 void addSampleData(Wallet wallets[], int& walletCount, int maxWallet) {
     string name;
 
