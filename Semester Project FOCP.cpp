@@ -1788,6 +1788,12 @@ bool readChainFromFile(ifstream& in, Blockchain& temp) {
         int count = 0;
         if (!(in >> blk->index >> blk->timestamp >> blk->previousHash >> blk->merkleRoot
             >> blk->nonce >> blk->difficulty >> blk->hash >> count) || count < 0 || count > 1000) {
+            printf("FAIL at block %d: unreadable block header (or wrong transaction count in the block before)\n", i);
+            return false;
+        }
+        // a transaction line read as a header puts its timestamp where the difficulty should be
+        if (i > 0 && (blk->difficulty < 0 || blk->difficulty > 16)) {
+            printf("FAIL at block %d: transaction lines do not match the transaction count\n", i - 1);
             return false;
         }
         getline(in, line);              // rest of the header line
@@ -1798,6 +1804,7 @@ bool readChainFromFile(ifstream& in, Blockchain& temp) {
             if (!(in >> blk->transactions[j].id >> blk->transactions[j].senderAddress >> blk->transactions[j].receiverAddress
                 >> blk->transactions[j].amount >> blk->transactions[j].fee >> blk->transactions[j].timestamp
                 >> blk->transactions[j].signature >> blk->transactions[j].status)) {
+                printf("FAIL at block %d: transaction line %d is unreadable or missing\n", i, j + 1);
                 return false;
             }
         }
