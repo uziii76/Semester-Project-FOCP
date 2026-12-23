@@ -1,5 +1,7 @@
 # CampusBite Blockchain Simulator
 
+NUSTPanda is our food delivery app idea; CampusBite Chain is the blockchain behind it; Foodies is our team.
+
 A console-based blockchain simulator in C++ that creates wallets, signs and queues transactions, mines blocks with proof-of-work, and verifies the whole chain, including detection of tampering. It models a campus food-delivery payment system where students pay food outlets and delivery partners through a custom blockchain with an escrow mechanism. No classes, no external libraries.
 
 **Team Foodies:** Mustafa Asim, Uzair Hassan Farooq, Muhammad Daud
@@ -36,12 +38,12 @@ Default settings: difficulty 3, mining reward 10, mempool capacity 50, up to 100
 Requires any C++11 (or newer) compiler.
 
 ```bash
-g++ -std=c++11 "Semester Project FOCP (1).cpp" -o campusbite
+g++ -std=c++11 "Semester Project FOCP.cpp" -o campusbite
 ./campusbite
 ```
 
 **Visual Studio:** create an empty C++ console project, add the `.cpp` file and press Ctrl+F5.
-**VS Code:** install the C/C++ extension, build with the command above (or `Ctrl+Shift+B`) and run `campusbite` in the terminal.
+**VS Code:** install the C/C++ extension, build with `Ctrl+Shift+B` (the task is in `.vscode/tasks.json`) and run `campusbite` in the terminal.
 
 Saved data goes to `campusbite_data.txt` in the working directory.
 
@@ -116,11 +118,11 @@ Addresses are generated from random keys, so yours will differ. `<X>` means "the
 
 **Mining.** The block hash must be below `16^(16 - difficulty)`. The block contains the coinbase reward first, then the transactions in fee order.
 
-**Escrow.** Order creation deducts the funds from the student at once and queues a signed Student → Escrow record. Confirm or cancel queues Escrow → Outlet/Delivery or Escrow → Student records. Escrow uses the reserved address `1`, and escrow and coinbase records carry no signature.
+**Escrow.** Order creation deducts the funds from the student at once and queues a signed Student → Escrow record. Confirm or cancel queues Escrow → Outlet/Delivery or Escrow → Student records. Escrow uses the reserved address `1`, and coinbase and escrow release/refund records carry no signature (the Student → Escrow record is signed by the student).
 
-**Verification.** `verifyChain` walks the chain and fails on the first problem it finds, reporting the block and the reason. The tamper demo (option 18) modifies a value, runs verification, then restores the original.
+**Verification.** `verifyChain` walks the chain and fails on the first problem it finds, reporting the block and the reason. It also checks that every record is Confirmed, that unsigned records have no signature and that no non-reward ID appears twice. The tamper demo (option 18) modifies a value, runs verification, then restores the original.
 
-**Save file.** Header `CAMPUSBITE_V2`, then wallets, mempool, escrow orders and every block. On load, data is read into temporary storage and the chain is verified; if it fails, current data stays unchanged. Hand-editing the saved file is therefore caught on load.
+**Save file.** Header `CAMPUSBITE_V3`, then wallets, mempool, escrow orders, every block, the session counters and a checksum line. On load, data is read into temporary storage, the chain is verified and the checksum is compared; if either fails, current data stays unchanged. Block edits are reported with the block number; edits elsewhere (balances, mempool, escrow, deleted blocks) are reported as a checksum mismatch. Files saved by the older `V2` format cannot be loaded. The checksum stops hand edits, but is not real security: someone with the source code could recompute it.
 
 ## 7. Code Layout
 
